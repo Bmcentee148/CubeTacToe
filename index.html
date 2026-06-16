@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Cube-Tac-Toe</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <div class="brand">Cube&#8209;Tac&#8209;Toe</div>
+      <div class="turn">
+        <span id="badge" class="badge x">X</span>
+        <span id="status">Player 1 (X) &mdash; tap an empty sticker</span>
+      </div>
+      <button id="newgame" class="ghost" type="button">New Game</button>
+    </header>
+
+    <div id="hint" class="hint">
+      Tap a white sticker to place your mark, then <b>drag a face to turn the cube</b>.
+      Drag the empty background to rotate and inspect every side.
+    </div>
+
+    <canvas id="scene"></canvas>
+
+    <div id="toast" class="toast"></div>
+
+    <div id="overlay" class="overlay hidden">
+      <div class="card">
+        <div id="result" class="result">Player 1 (X) wins!</div>
+        <div class="sub">Three in a row on a single face.</div>
+        <button id="again" class="primary" type="button">Play again</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
