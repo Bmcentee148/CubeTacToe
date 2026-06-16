@@ -35,12 +35,30 @@ export function setupInput(dom, camera, controls, cube, game, hud) {
   dom.addEventListener('pointerdown', onDown, true);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
+  dom.addEventListener('pointermove', onHover);
+  dom.addEventListener('pointerleave', clearHover);
+
+  // Glow the empty sticker under the cursor, but only while it's the player's turn
+  // to place a mark — never during the rotate ("move") phase or an animation.
+  function onHover(e) {
+    const st = game.state;
+    if (pending || cube.isAnimating() || st.phase !== 'place') { clearHover(); return; }
+    const sticker = pick(e.clientX, e.clientY);
+    const placeable = sticker && !sticker.userData.mark;
+    cube.setHover(placeable ? sticker : null, st.player);
+    dom.style.cursor = placeable ? 'pointer' : '';
+  }
+  function clearHover() {
+    cube.setHover(null);
+    dom.style.cursor = '';
+  }
 
   function onDown(e) {
     if (cube.isAnimating()) return;
     const st = game.state;
     if (st.phase === 'over') return; // let OrbitControls keep orbiting the result
 
+    clearHover(); // a gesture is starting — drop the hover glow
     const sticker = pick(e.clientX, e.clientY);
     if (!sticker) { pending = null; return; } // background -> OrbitControls orbits
 
@@ -104,6 +122,8 @@ export function setupInput(dom, camera, controls, cube, game, hud) {
     if (pending.type === 'place' && moved < DRAG_THRESHOLD) {
       if (!game.place(pending.sticker)) {
         hud.flash('That sticker is taken — pick an empty one.');
+      } else {
+        clearHover(); // placed — it's the rotate phase now, no glow
       }
     } else if (pending.type === 'turn' && !pending.committed) {
       controls.enabled = true; // was just a tap in the move phase

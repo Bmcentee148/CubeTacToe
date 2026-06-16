@@ -8,6 +8,12 @@ const HALF = SIZE / 2;
 const STICKER_OFFSET = HALF + 0.012; // sit the sticker just proud of the body
 const TURN_MS = 220;
 
+// Hover tint: the sticker under the cursor takes on the current player's color,
+// so it's obvious which space a tap will claim. (Multiplied onto the white sticker.)
+const HOVER_X = 0x5b9bff;   // a vivid, lightened blue  (X / --x)
+const HOVER_O = 0xff924d;   // a vivid, lightened orange (O / --o)
+const NO_TINT = 0xffffff;   // white = the sticker's normal, untinted color
+
 const FACE_KEYS = ['+x', '-x', '+y', '-y', '+z', '-z'];
 
 // ---- Small axis helpers (shared with input.js) ----
@@ -74,6 +80,8 @@ export function createCube(scene) {
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.55, metalness: 0.05 });
   const stickerGeo = new THREE.PlaneGeometry(STICKER, STICKER);
   const Z = new THREE.Vector3(0, 0, 1);
+
+  let hovered = null; // the sticker currently tinted under the cursor (place phase only)
 
   function addSticker(cubie, dir) {
     const mat = new THREE.MeshBasicMaterial({ map: blankTex, transparent: true });
@@ -192,6 +200,16 @@ export function createCube(scene) {
     return g;
   }
 
+  // ---- Hover tint (driven by input.js; only used during the place phase) ----
+  // Color the sticker under the cursor in the current player's color so it's clear
+  // which space a tap will claim. Restores the previous sticker to plain white first.
+  function setHover(sticker, mark) {
+    if (sticker === hovered) return;
+    if (hovered) hovered.material.color.setHex(NO_TINT);
+    hovered = sticker || null;
+    if (hovered) hovered.material.color.setHex(mark === 'O' ? HOVER_O : HOVER_X);
+  }
+
   // ---- Reset to a solved, unmarked cube ----
   function reset() {
     for (const c of cubies) {
@@ -199,12 +217,13 @@ export function createCube(scene) {
       c.quaternion.identity();
     }
     for (const s of stickers) setMark(s, null);
+    setHover(null);
   }
 
   return {
     cubies, stickers,
     rotateLayer, tick, isAnimating,
     setMark, stickerFaceCell, faceGrids, reset,
-    inPlaneAxes,
+    setHover, inPlaneAxes,
   };
 }
