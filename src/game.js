@@ -15,19 +15,26 @@ const TOTAL_STICKERS = 54;
 export function createGame(cube, hud) {
   const state = { player: 'X', phase: 'place', winner: null, draw: false, marks: 0 };
 
+  // Observers (e.g. the AI controller) are notified after every state change.
+  let onChange = null;
+  function sync() {
+    hud.update(state);
+    if (onChange) onChange(state);
+  }
+
   function place(sticker) {
     if (state.phase !== 'place' || state.winner) return false;
     if (sticker.userData.mark) return false;
     cube.setMark(sticker, state.player);
     state.marks++;
     state.phase = 'move'; // must now make exactly one cube move
-    hud.update(state);
+    sync();
     return true;
   }
 
   function beginMove() {
     state.phase = 'animating';
-    hud.update(state);
+    sync();
   }
 
   // Scan all six faces. Active (just-moved) player wins ties; otherwise an
@@ -62,7 +69,7 @@ export function createGame(cube, hud) {
       state.player = state.player === 'X' ? 'O' : 'X';
       state.phase = 'place';
     }
-    hud.update(state);
+    sync();
     return winner;
   }
 
@@ -73,10 +80,11 @@ export function createGame(cube, hud) {
     state.winner = null;
     state.draw = false;
     state.marks = 0;
-    hud.update(state);
+    sync();
   }
 
   const getState = () => ({ ...state });
+  const setOnChange = (fn) => { onChange = fn; };
 
-  return { state, place, beginMove, resolveTurn, checkWin, reset, getState };
+  return { state, place, beginMove, resolveTurn, checkWin, reset, getState, setOnChange };
 }

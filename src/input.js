@@ -3,7 +3,10 @@ import { nearestAxis, axisVec } from './cube.js';
 
 const DRAG_THRESHOLD = 8; // px before a sticker drag becomes a layer turn
 
-export function setupInput(dom, camera, controls, cube, game, hud) {
+export function setupInput(dom, camera, controls, cube, game, hud, opts = {}) {
+  // In 1-player mode the human only controls their own turns; this gates out
+  // taps/drags (and the hover tint) while the computer is thinking/moving.
+  const humanCanAct = opts.humanCanAct || (() => true);
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   let pending = null;
@@ -38,11 +41,11 @@ export function setupInput(dom, camera, controls, cube, game, hud) {
   dom.addEventListener('pointermove', onHover);
   dom.addEventListener('pointerleave', clearHover);
 
-  // Glow the empty sticker under the cursor, but only while it's the player's turn
+  // Tint the empty sticker under the cursor, but only while it's the player's turn
   // to place a mark — never during the rotate ("move") phase or an animation.
   function onHover(e) {
     const st = game.state;
-    if (pending || cube.isAnimating() || st.phase !== 'place') { clearHover(); return; }
+    if (pending || cube.isAnimating() || st.phase !== 'place' || !humanCanAct()) { clearHover(); return; }
     const sticker = pick(e.clientX, e.clientY);
     const placeable = sticker && !sticker.userData.mark;
     cube.setHover(placeable ? sticker : null, st.player);
@@ -57,8 +60,9 @@ export function setupInput(dom, camera, controls, cube, game, hud) {
     if (cube.isAnimating()) return;
     const st = game.state;
     if (st.phase === 'over') return; // let OrbitControls keep orbiting the result
+    if (!humanCanAct()) return;      // not your turn (computer is playing) — let it orbit only
 
-    clearHover(); // a gesture is starting — drop the hover glow
+    clearHover(); // a gesture is starting — drop the hover tint
     const sticker = pick(e.clientX, e.clientY);
     if (!sticker) { pending = null; return; } // background -> OrbitControls orbits
 
@@ -123,7 +127,7 @@ export function setupInput(dom, camera, controls, cube, game, hud) {
       if (!game.place(pending.sticker)) {
         hud.flash('That sticker is taken — pick an empty one.');
       } else {
-        clearHover(); // placed — it's the rotate phase now, no glow
+        clearHover(); // placed — it's the rotate phase now, no tint
       }
     } else if (pending.type === 'turn' && !pending.committed) {
       controls.enabled = true; // was just a tap in the move phase

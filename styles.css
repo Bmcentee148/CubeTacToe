@@ -166,6 +166,51 @@ html, body {
 }
 .primary:hover { filter: brightness(1.05); }
 
+/* ---------- Start menu ---------- */
+.menu {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.primary.wide { margin-top: 0; width: 100%; }
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.level {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 12px 10px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.level:hover { border-color: rgba(255,255,255,0.35); filter: brightness(1.08); }
+.level[data-level="easy"]:hover   { border-color: var(--accent); }
+.level[data-level="medium"]:hover { border-color: var(--o); }
+.level[data-level="hard"]:hover   { border-color: var(--x); }
+
 @media (max-width: 520px) {
   .brand { display: none; }
   .turn { font-size: 13px; }

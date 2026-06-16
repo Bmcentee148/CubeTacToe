@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCube } from './cube.js';
 import { createGame } from './game.js';
 import { setupInput } from './input.js';
+import { chooseMove, snapshot, playGame } from './ai.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -37,18 +38,26 @@ const toast = document.getElementById('toast');
 let toastTimer = null;
 
 const hud = {
+  oppIsAI: false, // true in 1-player mode
+  aiMark: 'O',    // which mark the computer plays
+  setOpponent(isAI, aiMark) { this.oppIsAI = isAI; this.aiMark = aiMark; },
+  nameOf(mark) {
+    if (this.oppIsAI) return mark === this.aiMark ? `Computer (${mark})` : `You (${mark})`;
+    return mark === 'X' ? 'Player 1 (X)' : 'Player 2 (O)';
+  },
   update(state) {
     badge.textContent = state.player;
     badge.className = 'badge ' + (state.player === 'X' ? 'x' : 'o');
-    const name = state.player === 'X' ? 'Player 1 (X)' : 'Player 2 (O)';
-    if (state.phase === 'place') statusEl.textContent = `${name} — tap an empty sticker`;
-    else if (state.phase === 'move') statusEl.textContent = `${name} — drag a face to turn`;
-    else if (state.phase === 'animating') statusEl.textContent = `${name} — turning…`;
+    const isAITurn = this.oppIsAI && state.player === this.aiMark;
+    const name = this.nameOf(state.player);
+    if (state.phase === 'place') statusEl.textContent = isAITurn ? 'Computer is thinking…' : `${name} — tap an empty sticker`;
+    else if (state.phase === 'move') statusEl.textContent = isAITurn ? 'Computer is thinking…' : `${name} — drag a face to turn`;
+    else if (state.phase === 'animating') statusEl.textContent = isAITurn ? 'Computer is moving…' : `${name} — turning…`;
 
     if (state.phase === 'over') {
       result.textContent = state.draw
         ? 'Draw — every sticker is filled!'
-        : `${state.winner === 'X' ? 'Player 1 (X)' : 'Player 2 (O)'} wins!`;
+        : `${this.nameOf(state.winner)} wins!`;
       overlay.classList.remove('hidden');
     } else {
       overlay.classList.add('hidden');
@@ -63,11 +72,85 @@ const hud = {
 };
 
 const game = createGame(cube, hud);
-setupInput(canvas, camera, controls, cube, game, hud);
-hud.update(game.getState());
 
-document.getElementById('newgame').addEventListener('click', () => game.reset());
-document.getElementById('again').addEventListener('click', () => game.reset());
+// ---- Game mode (picked from the start menu) ----
+let mode = null;       // '2p' | 'ai' | null (menu still open)
+let level = 'medium';  // AI difficulty: 'easy' | 'medium' | 'hard'
+let started = false;
+let aiMark = 'O';      // which mark the computer plays (X always moves first)
+
+// Moving first is a decisive advantage here, so difficulty also sets who starts:
+// easy -> human first, hard -> computer first, medium -> a coin flip.
+function aiMarkFor(lvl) {
+  if (lvl === 'easy') return 'O'; // human is X, goes first
+  if (lvl === 'hard') return 'X'; // computer is X, goes first
+  return Math.random() < 0.5 ? 'X' : 'O';
+}
+
+// The human controls only their own turns. During the computer's turn the
+// background still orbits, but taps/drags on stickers are ignored.
+const humanCanAct = () => started && (mode !== 'ai' || game.state.player !== aiMark);
+setupInput(canvas, camera, controls, cube, game, hud, { humanCanAct });
+
+// ---- Computer opponent ----
+const THINK_MS = 420; // pause before the computer places, so it feels deliberate
+const MOVE_MS = 360;  // pause between placing a mark and turning a face
+const ai = (() => {
+  let acting = false;
+  const timers = [];
+  const cancel = () => { while (timers.length) clearTimeout(timers.pop()); acting = false; };
+  function think() {
+    const st = game.state;
+    if (acting || !started || mode !== 'ai') return;
+    if (st.winner || st.phase !== 'place' || st.player !== aiMark || cube.isAnimating()) return;
+    acting = true;
+    timers.push(setTimeout(() => {
+      const move = chooseMove(snapshot(cube), aiMark, level);
+      if (!move) { acting = false; return; }
+      game.place(cube.stickers[move.si]);          // place a mark -> phase 'move'
+      timers.push(setTimeout(() => {
+        game.beginMove();
+        cube.rotateLayer(move.axis, move.layer, move.dir).then(() => {
+          game.resolveTurn();                       // back to the human
+          acting = false;
+        });
+      }, MOVE_MS));
+    }, THINK_MS));
+  }
+  return { think, cancel };
+})();
+game.setOnChange(() => ai.think()); // nudge the computer whenever the turn changes
+
+// ---- Start menu ----
+const startOverlay = document.getElementById('start');
+function openMenu() {
+  ai.cancel();
+  started = false;
+  mode = null;
+  overlay.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+}
+function startGame(m, lvl) {
+  ai.cancel();
+  mode = m;
+  if (lvl) level = lvl;
+  aiMark = m === 'ai' ? aiMarkFor(level) : 'O';
+  hud.setOpponent(m === 'ai', aiMark);
+  started = true;
+  startOverlay.classList.add('hidden');
+  game.reset(); // resets to X-to-move; if the computer is X it now plays first
+}
+startOverlay.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-mode]');
+  if (btn) startGame(btn.dataset.mode, btn.dataset.level);
+});
+
+document.getElementById('newgame').addEventListener('click', openMenu);
+document.getElementById('again').addEventListener('click', () => {
+  if (mode) startGame(mode, level); else openMenu();
+});
+
+hud.update(game.getState());
 
 // ---- Resize ----
 function onResize() {
@@ -111,6 +194,13 @@ window.__debug = {
   setPlayer: (p) => { game.state.player = p; },
   setPhase: (p) => { game.state.phase = p; },
   newGame: () => game.reset(),
+  start: (m, lvl) => startGame(m, lvl),
+  // headless self-play for tuning: returns {X, O, draw} counts over n games
+  selfPlay: (levelX, levelO, n = 100) => {
+    const tally = { X: 0, O: 0, draw: 0 };
+    for (let i = 0; i < n; i++) tally[playGame(levelX, levelO)]++;
+    return tally;
+  },
   // world point -> client (clientX/clientY) pixel, for synthetic-gesture tests
   project: (x, y, z) => {
     const v = new THREE.Vector3(x, y, z).project(camera);
